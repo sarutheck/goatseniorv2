@@ -1,0 +1,208 @@
+// goatseniorv2 Prisma Schema for MariaDB
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// NextAuth Accounts & Sessions - linked to Partner/User model
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// Partner / User model (Admins are marked with isAdmin = true)
+model User {
+  id           String       @id @default(cuid())
+  businessName String?
+  email        String?      @unique
+  emailVerified DateTime?
+  image        String?
+  phone        String?
+  isAdmin      Boolean      @default(false)
+  createdAt    DateTime     @default(now())
+
+  accounts     Account[]
+  sessions     Session[]
+  listings     Listing[]
+  scraperRuns  ScraperRun[]
+}
+
+// Listing detail model
+model Listing {
+  id              String   @id @default(cuid())
+  partnerId       String
+  partner         User  @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  title           String
+  description     String   @db.Text
+  address         String
+  city            String
+  state           String
+  zipCode         String
+  latitude        Float
+  longitude       Float
+  contactPhone    String?
+  contactEmail    String?
+  websiteUrl      String?
+  isMapsVerified  Boolean  @default(false)
+  transactionType String   // "Buy", "Rent", "Care"
+  mainImageUrl    String?
+  galleryUrls     String?  @db.Text // JSON serialized string array
+  
+  // Multi-Vertical fields
+  listingType        String    @default("REAL_ESTATE") // "REAL_ESTATE", "HOME_SERVICE", "MEDIA"
+  serviceSubcategory String?   // "Diagnostics", "Physiotherapy", "Ambulance", "Taxi", "Entertainment"
+  mediaUrl           String?   // External video/audio/article link
+  eventDate          DateTime? // Optional date for local events
+
+  createdAt       DateTime @default(now())
+
+  rooms           Room[]
+  facilities      ListingFacility[]
+  services        ListingService[]
+  rules           ListingRule[]
+  nearby          ListingNearby[]
+  reviews         Review[]
+  serviceItems    ServiceItem[]
+}
+
+// Service items pricing structure for Home Services
+model ServiceItem {
+  id        String   @id @default(cuid())
+  listingId String
+  listing   Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  name      String   // e.g. "Full Body Checkup", "Physiotherapy session"
+  price     Float
+  unit      String   // e.g. "per test", "per session", "per hour"
+  category  String   // e.g. "Medical", "Travel", "Care"
+}
+
+// Units / Rooms inside the facility
+model Room {
+  id             String             @id @default(cuid())
+  listingId      String
+  listing        Listing            @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  name           String
+  capacity       Int
+  beds           Int
+  squareFootage  Float
+  basePrice      Float
+  imageUrl       String?
+  availabilities RoomAvailability[]
+}
+
+// Calendar availability schedule for rooms
+model RoomAvailability {
+  id            String   @id @default(cuid())
+  roomId        String
+  room          Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  availableFrom DateTime
+  availableTo   DateTime
+  isBlocked     Boolean  @default(false)
+}
+
+// Normalized Listing Facilities / Amenities
+model ListingFacility {
+  id           String  @id @default(cuid())
+  listingId    String
+  listing      Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  facilityName String  // e.g. "Air Conditioning", "Parking"
+  iconSlug     String? // e.g. "air-conditioning", "parking"
+  isPremium    Boolean @default(false)
+}
+
+// Normalized Listing Services (Medical/Food/Care)
+model ListingService {
+  id          String  @id @default(cuid())
+  listingId   String
+  listing     Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  serviceName String  // e.g. "Physiotherapy", "Meals services"
+  category    String  // "Medical", "Food", "Care"
+  isIncluded  Boolean @default(true)
+}
+
+// Normalized House Rules
+model ListingRule {
+  id        String  @id @default(cuid())
+  listingId String
+  listing   Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  ruleName  String  // e.g. "Pets Allowed", "Smoking Allowed"
+  allowed   Boolean
+  notes     String? @db.Text
+}
+
+// Normalized Nearby landmarks
+model ListingNearby {
+  id        String  @id @default(cuid())
+  listingId String
+  listing   Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  placeName String  // e.g. "Gurugram Metro Station"
+  placeType String  // "Transportation", "Shopping", "Hospital"
+  distanceKm Float
+}
+
+// 5-scale breakdown Reviews
+model Review {
+  id                  String   @id @default(cuid())
+  listingId           String
+  listing             Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  userId              String?
+  reviewerName        String
+  reviewerEmail       String
+  rating              Int      // Overall rating (1-5)
+  cleanlinessRating   Int      // (1-5)
+  accuracyRating      Int      // (1-5)
+  communicationRating Int      // (1-5)
+  locationRating      Int      // (1-5)
+  valueRating         Int      // (1-5)
+  commentTitle        String
+  commentBody         String   @db.Text
+  createdAt           DateTime @default(now())
+}
+
+// Scraper Run Logs monitoring table
+model ScraperRun {
+  id                   String    @id @default(cuid())
+  triggeredByPartnerId String
+  partner              User   @relation(fields: [triggeredByPartnerId], references: [id], onDelete: Cascade)
+  status               String    // "PENDING", "RUNNING", "COMPLETED", "FAILED"
+  recordsScraped       Int       @default(0)
+  recordsUpdated       Int       @default(0)
+  logOutput            String?   @db.LongText
+  startedAt            DateTime  @default(now())
+  finishedAt           DateTime?
+}

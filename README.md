@@ -1,9 +1,13 @@
 # goatseniorv2
 
-A new GitHub repository.
+GOAT Senior Living Listing Platform. Built with Next.js and MariaDB, containing commercial listings, amenities, user reviews, Google Maps integration, partner dashboard, and manual scraper administration tools.
 
 ## Getting Started
 
-To get started with this repository:
-1. Clone the repository or navigate to this folder.
-2. Add your project files and code.
+First, run the development server:
+
+```bash
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
